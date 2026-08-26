@@ -33,7 +33,14 @@ struct WithInlineStyle<Content: View>: View {
   }
 
   var body: some View {
-    content(output ?? AttributedString())
+    // Style inline on the first pass rather than rendering an empty string.
+    //
+    // `@State` is nil for the first body evaluation, so this laid out with no text and again
+    // with text one pass later, changing the view's height and displacing everything below it.
+    // The `@State` is kept — it is still the cache for every later pass — and `styled` is a
+    // pure function of the same three inputs `onChange` watches, so the fallback and the
+    // cached value cannot disagree.
+    content(output ?? Self.styled(input, style: style, in: environment))
       .onChange(of: Tuple(input, style, environment), initial: true) { _, newValue in
         resolve(
           attributedString: newValue.values.0,
@@ -48,6 +55,14 @@ struct WithInlineStyle<Content: View>: View {
     style: InlineStyle,
     in environment: TextEnvironmentValues
   ) {
+    self.output = Self.styled(attributedString, style: style, in: environment)
+  }
+
+  private static func styled(
+    _ attributedString: AttributedString,
+    style: InlineStyle,
+    in environment: TextEnvironmentValues
+  ) -> AttributedString {
     var output = attributedString
 
     for run in attributedString.runs {
@@ -78,6 +93,6 @@ struct WithInlineStyle<Content: View>: View {
       output[run.range].mergeAttributes(attributes, mergePolicy: .keepNew)
     }
 
-    self.output = output
+    return output
   }
 }

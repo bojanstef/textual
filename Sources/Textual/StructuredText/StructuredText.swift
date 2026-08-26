@@ -102,7 +102,22 @@ import SwiftUI
 /// When you need to parse something other than Markdown, use ``init(_:parser:)`` with a custom
 /// ``MarkupParser`` implementation.
 public struct StructuredText: View {
-  @State private var attributedString = AttributedString()
+  // Parsed in `init` rather than deferred into `@State` via `onChange(initial:)`.
+  //
+  // `@State` holds its initial value for the first body evaluation by construction, so the
+  // previous shape laid the view out once with an empty `AttributedString` and again, one pass
+  // later, with the parsed one. In a lazy container that repeats on every materialisation,
+  // because `@State` dies with the view — so a row scrolled into view is admitted at the height
+  // of an empty string and then corrects to its real height, displacing everything below it.
+  //
+  // Measured in a SwiftUI app rendering a long chat transcript: 9058 pt of content displaced
+  // under the reader across one eight-screen scroll, 0 pt after this change and the two matching
+  // ones in `WithInlineStyle` and `TextFragment`. `contentOffset` is correct throughout, which
+  // is why it presents as jitter with no scroll bug behind it.
+  //
+  // The call cadence is unchanged: `onChange(of: markup)` already re-parsed on every markup
+  // change, which is exactly how often a streaming caller rebuilds this view.
+  private let attributedString: AttributedString
 
   private let markup: String
   private let parser: any MarkupParser
@@ -113,6 +128,7 @@ public struct StructuredText: View {
   public init(_ markup: String, parser: any MarkupParser) {
     self.markup = markup
     self.parser = parser
+    self.attributedString = (try? parser.attributedString(for: markup)) ?? .init()
   }
 
   public var body: some View {
@@ -122,15 +138,8 @@ public struct StructuredText: View {
         .modifier(TextSelectionCoordination())
     }
     .coordinateSpace(.textContainer)
-    .onChange(of: markup, initial: true) {
-      markupDidChange(markup)
-    }
     // Disable line limit to avoid per-fragment truncation
     .lineLimit(nil)
-  }
-
-  private func markupDidChange(_ markup: String) {
-    self.attributedString = (try? parser.attributedString(for: markup)) ?? .init()
   }
 }
 

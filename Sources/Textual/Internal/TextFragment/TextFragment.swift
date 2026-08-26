@@ -51,7 +51,14 @@ struct TextFragment<Content: AttributedStringProtocol>: View {
   }
 
   private var text: Text {
-    textBuilder?.text ?? Text(verbatim: "")
+    // Build one for this pass rather than rendering an empty `Text`.
+    //
+    // Same reason as `WithInlineStyle` and `StructuredText`: `@State` is nil for the first body
+    // evaluation, so the fragment laid out empty and then again at its real height one pass
+    // later, displacing everything below it. The `@State` stays — it is what `sizeChanged`
+    // mutates and what caches the built `Text` across later passes — and this only covers the
+    // gap before `onChange` has filled it.
+    (textBuilder ?? TextBuilder(content, environment: textEnvironment)).text
   }
 }
 
